@@ -1,0 +1,260 @@
+{
+  "name": "Predictive Maintenance Web API",
+  "nodes": [
+    {
+      "name": "Predict Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "machinecare-predict",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "6340adfd-fbe0-4fe7-8394-61dc31304593"
+    },
+    {
+      "name": "Call MCP Tool",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "endpointUrl": "https://example.invalid/mcp/replace-me",
+        "tool": {
+          "__rl": true,
+          "mode": "id",
+          "value": "maintenance_schedule"
+        },
+        "inputMode": "json",
+        "jsonInput": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "6caae9e6-d142-478b-8734-41ae69ce4edd"
+    },
+    {
+      "name": "Format Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const find = (v) => {\n  if (typeof v === 'string') { try { return find(JSON.parse(v)); } catch { return null; } }\n  if (!v || typeof v !== 'object') return null;\n  if (v.failure_probability !== undefined) return v;\n  for (const x of Object.values(v)) { const r = find(x); if (r) return r; }\n  return null;\n};\nconst r = find($input.first().json);\nreturn [{ json: r ? { ok: true, ...r } : { ok: false, error: 'The model could not be reached. Check that Colab is running.' } }];"
+      },
+      "id": "4d5c7a5f-7a9f-4b87-8543-dd8e3bbe2706"
+    },
+    {
+      "name": "Send Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "19e530e1-bc3a-4f4a-a2af-772a0934067e"
+    },
+    {
+      "name": "Chat Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "machinecare-chat",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "e77df93c-9000-40f7-985e-3e4555d40186"
+    },
+    {
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.9,
+      "position": [
+        240,
+        320
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.message }}{{ $json.body.readings ? '\\nCurrent readings: ' + JSON.stringify($json.body.readings) : '' }}",
+        "options": {
+          "systemMessage": "You are a predictive maintenance assistant for people who know little about machines. Answer briefly in simple words. Use the MCP tools for any prediction. Predictions need all six readings: machine type (L, M or H), air temperature (C), process temperature (C), speed (rpm), torque (Nm), tool wear (minutes). Never invent readings. If the message includes 'Current readings', use them. Example readings if asked for an example: healthy = M, 26, 36, 1500, 40, 50; worn = L, 29, 37, 1300, 62, 230. When asked how to fix a problem, give safe general steps and the matching link from this list only, never any other link: Tool wear / worn tool: https://www.secotools.com/article/understanding_tool_wear; High torque or power: https://www.haascnc.com/service/troubleshooting-and-how-to/troubleshooting/spindle-motor---troubleshooting-guide.html; Poor cooling: https://www.haascnc.com/service/online-manuals/chip-and-coolant---service-manual/standard-flood-coolant.html; Low power or other spindle problems: https://www.mscdirect.com/betterMRO/troubleshooting-diagnosing-spindle-problems. Say this is general advice and a qualified technician should check before any repair. If a tool fails, say so and do not guess."
+        }
+      },
+      "id": "32ed4368-d03e-4512-ac24-435535b0876f"
+    },
+    {
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        640,
+        320
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ reply: $json.output || 'Sorry, the assistant is unavailable right now. Please try again.' }) }}",
+        "options": {}
+      },
+      "id": "9dbad05f-4384-48c6-845f-c91bc86c444c"
+    },
+    {
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        144,
+        544
+      ],
+      "parameters": {
+        "modelName": "models/gemini-flash-lite-latest",
+        "options": {}
+      },
+      "id": "d686bb16-9494-49ed-86d6-ffa2a8638f11"
+    },
+    {
+      "name": "Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        304,
+        544
+      ],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Chat Webhook').first().json.body.sessionId }}",
+        "contextWindowLength": 8
+      },
+      "id": "3fa72e23-be7e-49a0-b5fa-13371f7ef9a2"
+    },
+    {
+      "name": "MCP Tools",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [
+        464,
+        544
+      ],
+      "parameters": {
+        "endpointUrl": "https://example.invalid/mcp/replace-me",
+        "options": {}
+      },
+      "id": "e7ce3ce9-5a99-4223-be26-0327e6fb5b44"
+    }
+  ],
+  "connections": {
+    "Predict Webhook": {
+      "main": [
+        [
+          {
+            "node": "Call MCP Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call MCP Tool": {
+      "main": [
+        [
+          {
+            "node": "Format Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Result": {
+      "main": [
+        [
+          {
+            "node": "Send Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Webhook": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tools": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

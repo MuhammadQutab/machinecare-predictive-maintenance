@@ -3,7 +3,12 @@ const $=s=>document.querySelector(s), el=(tag,text,cls)=>{const n=document.creat
 const specs={air_temp_c:['Room temperature (°C)','The temperature of the air around your machine.'],process_temp_c:['Machine working temperature (°C)','The temperature while the machine is running.'],rotational_speed_rpm:['Spinning speed (rpm)','How fast the machine spins per minute.'],torque_nm:['Turning force (Nm)','The twisting force used by the machine.'],tool_wear_min:['Cutting tool use (minutes)','How long the cutting tool has been used.']};
 let data=null, lastReadings=null, charts={}, sessionId=localStorage.getItem('mc-session')||crypto.randomUUID();localStorage.setItem('mc-session',sessionId);
 const history=()=>{try{return JSON.parse(localStorage.getItem('mc-history')||'[]')}catch{return []}};
-function tab(name){window.scrollTo(0,0);document.querySelectorAll('.tab').forEach(x=>x.hidden=x.id!==name);document.querySelectorAll('.nav,.mobile-nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===name));if(name==='dashboard')setTimeout(()=>Object.values(charts).forEach(c=>c.resize()),50);window.dispatchEvent(new CustomEvent('machine-tab',{detail:name}));}
+function tab(name){
+ $('#drive').hidden=!['home','predict'].includes(name);
+ $('#launch').hidden=name!=='home';
+ if(location.hash!=='#'+name)window.history.replaceState(null,'','#'+name);
+ window.scrollTo(0,0);
+ document.querySelectorAll('.tab').forEach(x=>x.hidden=x.id!==name);document.querySelectorAll('.nav,.mobile-nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===name));if(name==='dashboard')setTimeout(()=>Object.values(charts).forEach(c=>c.resize()),50);window.dispatchEvent(new CustomEvent('machine-tab',{detail:name}));}
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab)));
 $('#theme').addEventListener('click',()=>{document.body.classList.toggle('dark');localStorage.setItem('mc-theme',document.body.classList.contains('dark')?'dark':'light')});if(localStorage.getItem('mc-theme')==='dark')document.body.classList.add('dark');
 function fields(){Object.entries(specs).forEach(([key,[label,help]])=>{const wrap=el('div',undefined,'field'),l=el('label',label);l.htmlFor=key;wrap.append(l,el('p',help));const row=el('div',undefined,'field-row'),levels=el('div',undefined,'levels');['low','normal','high'].forEach(v=>{let b=el('button',v[0].toUpperCase()+v.slice(1));b.type='button';b.dataset.level=v;b.addEventListener('click',()=>{if(!data)return;$('#'+key).value=data.inputs[key][v];sync();warn()});levels.append(b)});let input=el('input');input.id=key;input.type='number';input.step='any';input.required=true;input.setAttribute('aria-label',label);input.addEventListener('input',()=>{sync();warn()});row.append(levels,input);wrap.append(row);let range=el('input');range.type='range';range.id=key+'-slider';range.setAttribute('aria-label',label+' slider');range.disabled=true;range.addEventListener('input',()=>{input.value=range.value;sync();warn()});wrap.append(range);let scale=el('div',undefined,'range-labels');scale.append(el('span','Training minimum'),el('span','Training maximum'));wrap.append(scale);$('#fields').append(wrap)})}
@@ -42,7 +47,7 @@ window.addEventListener('machine-result',({detail:{part,risk}})=>{
  model.dataset.state=risk?'risk':'fine';
  $('#condition').textContent=risk?'Failure risk':'Fine';
 });
-$('.brand').onclick=()=>tab('predict');
+$('.brand').onclick=e=>{e.preventDefault();tab('home')};
 const views=[...document.querySelectorAll('.tools button')];
 views.forEach((button,index)=>button.onclick=()=>{
  views.forEach(b=>b.setAttribute('aria-pressed',b===button));
@@ -68,3 +73,59 @@ function chartTheme(){
  Object.values(charts).forEach(c=>c.update())
 }
 chartTheme();$('#theme').addEventListener('click',chartTheme);
+
+// The component guide reuses the same vector parts as the machine view.
+const parts=[...document.querySelectorAll('.part')],markers=[...document.querySelectorAll('.pager button')];
+let current=0;
+function flip(card,open,focus=true){
+ card.classList.toggle('turned',open);
+ card.querySelector('.front').inert=open;
+ card.querySelector('.back').inert=!open;
+ if(focus)card.querySelector(open?'.return':'.front').focus({preventScroll:true})
+}
+function choose(i){
+ current=(i+parts.length)%parts.length;
+ parts.forEach((card,j)=>{
+  flip(card,false,false);
+  card.dataset.place=['centre','right','left'][(j-current+3)%3];
+  markers[j].setAttribute('aria-pressed',j===current)
+ });
+ $('#counter').textContent='0'+(current+1)+' / 03';
+}
+parts.forEach((card,i)=>{
+ const shape=card.dataset.shape;
+ const pic=$('#fallback').cloneNode(true);
+ pic.removeAttribute('id');pic.removeAttribute('style');pic.setAttribute('aria-hidden','true');
+ pic.setAttribute('viewBox',['-5 0 345 270','236 61 174 145','350 87 133 90'][i]);
+ pic.querySelector('g[transform]').setAttribute('transform',i?'rotate(-16 '+(i===1?320:415)+' 131)':'rotate(-6 165 135)');
+ pic.querySelectorAll('.motor,.shaft,.bit').forEach(g=>{if(!g.classList.contains(shape))g.remove()});
+ if(i)pic.querySelector('g[transform]>path').remove();
+ pic.querySelectorAll('[id]').forEach(x=>x.id=shape+x.id);
+ pic.querySelectorAll('[fill^="url"]').forEach(x=>x.setAttribute('fill',x.getAttribute('fill').replace('#','#'+shape)));
+ card.querySelector('.drawing').append(pic);
+ card.querySelector('.front').onclick=()=>{choose(i);flip(card,true)};
+ card.querySelector('.return').onclick=()=>flip(card,false);
+ card.querySelector('.jump').onclick=e=>{
+  tab('predict');const input=$('#'+e.currentTarget.dataset.field);
+  input.focus({preventScroll:true});input.closest('.field').scrollIntoView({block:'center'})
+ };
+ markers[i].onclick=()=>choose(i);
+});
+$('#prevPart').onclick=()=>choose(current-1);
+$('#nextPart').onclick=()=>choose(current+1);
+const deck=$('.deck');
+deck.onkeydown=e=>{
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){
+ e.preventDefault();choose(current+(e.key==='ArrowLeft'?-1:1));parts[current].querySelector('.front').focus({preventScroll:true})}
+ if(e.key==='Escape')flip(parts[current],false)
+};
+let startX=0,startY=0;
+deck.ontouchstart=e=>{startX=e.touches[0].clientX;startY=e.touches[0].clientY};
+deck.ontouchend=e=>{
+ const dx=e.changedTouches[0].clientX-startX;
+ if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(e.changedTouches[0].clientY-startY))choose(current+(dx<0?1:-1))
+};
+choose(0);
+const route=location.hash.slice(1);
+tab(['predict','dashboard','chat'].includes(route)?route:'home');
+document.querySelector('.boot').classList.add('ready');

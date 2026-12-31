@@ -39,18 +39,18 @@ flowchart TD
 flowchart TD
   CSV["machine_data.csv"] --> Train["Colab · PyTorch training"]
   Train --> Model["maintenance_model.pt"]
-  Model --> Infer["Shared prediction function"]
+  Model --> Infer["PyTorch inference"]
   Model --> Eval["Test evaluation"]
   CSV --> Eval
   Eval --> JSON["dashboard_data.json"]
   JSON --> Dash["Dashboard"]
   N["n8n clients"] --> Tools["FastMCP tools"]
-  Tools --> Infer
+  Tools -->|HTTP POST with JSON| API
   Tools --> Rules["Reading checks and scheduling"]
   API["FastAPI POST /predict"] --> Infer
 ```
 
-The Colab notebook hosts FastAPI and FastMCP. MCP tools call the Python prediction function directly. FastAPI also exposes the function over HTTP. Both n8n branches use MCP.
+The Colab notebook hosts FastAPI and FastMCP. Both n8n branches use MCP. The tools `predict_failure` and `maintenance_schedule` send six readings as JSON to `http://127.0.0.1:8000/predict` with an `x-api-key` header. FastAPI validates the request and runs the PyTorch model. The MCP server reads the JSON response, and the scheduling tool adds a recommendation and warnings. `check_machine_health` runs the warning rules locally. The REST traffic stays inside the Colab runtime.
 
 ## App gallery
 
@@ -118,6 +118,12 @@ The [workflow folder](workflows/) includes the import file and setup guide. The 
 3. Run the FastAPI and Python MCP cells. Keep the Colab session running. The REST endpoint requires an `x-api-key` header. The MCP tunnel URL contains a secret. Keep both private and clear outputs before sharing a notebook.
 4. Follow the [n8n guide](workflows/README.md) to configure both MCP clients and Gemini. Refresh the temporary addresses after restarting Colab.
 5. Run the dashboard export cell to download `dashboard_data.json`. Replace the root JSON file in your own deployment to show your new results. Retraining can change the scores. The existing dashboard works while Colab is offline.
+
+## Verify the MCP to FastAPI connection
+
+With an existing checkpoint at `MyDrive/predictive_maintenance/maintenance_model.pt`, mount Drive in the setup section and run sections 7–10 in a fresh Colab runtime. Skip training and the dashboard export. Run section 11 to exercise both tools through the MCP client. The FastAPI logs should show one 401 for the missing key and two 200 responses for the authenticated tool requests.
+
+To demonstrate agent use, update both MCP endpoints in n8n, publish the workflow and ask Chat to predict the risk for the worn example. Check the agent’s tool call in the n8n execution and the matching POST in the FastAPI logs. Keep keys and private tunnel URLs out of screenshots.
 
 ## Run and check
 

@@ -28,7 +28,7 @@
         0
       ],
       "parameters": {
-        "endpointUrl": "https://example.invalid/mcp/replace-me",
+        "endpointUrl": "https://machinecare-model-qutab.vercel.app/mcp",
         "tool": {
           "__rl": true,
           "mode": "id",
@@ -49,7 +49,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const find = (v) => {\n  if (typeof v === 'string') { try { return find(JSON.parse(v)); } catch { return null; } }\n  if (!v || typeof v !== 'object') return null;\n  if (v.failure_probability !== undefined) return v;\n  for (const x of Object.values(v)) { const r = find(x); if (r) return r; }\n  return null;\n};\nconst r = find($input.first().json);\nreturn [{ json: r ? { ok: true, ...r } : { ok: false, error: 'The model could not be reached. Check that Colab is running.' } }];"
+        "jsCode": "const find = (v) => {\n  if (typeof v === 'string') { try { return find(JSON.parse(v)); } catch { return null; } }\n  if (!v || typeof v !== 'object') return null;\n  if (v.failure_probability !== undefined) return v;\n  for (const x of Object.values(v)) { const r = find(x); if (r) return r; }\n  return null;\n};\nconst r = find($input.first().json);\nreturn [{ json: r ? { ok: true, ...r } : { ok: false, error: 'The model could not be reached. Check the MCP service.' } }];"
       },
       "id": "4d5c7a5f-7a9f-4b87-8543-dd8e3bbe2706"
     },
@@ -156,7 +156,7 @@
         544
       ],
       "parameters": {
-        "endpointUrl": "https://example.invalid/mcp/replace-me",
+        "endpointUrl": "https://machinecare-model-qutab.vercel.app/mcp",
         "options": {}
       },
       "id": "e7ce3ce9-5a99-4223-be26-0327e6fb5b44"

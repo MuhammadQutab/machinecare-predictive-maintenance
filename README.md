@@ -39,7 +39,7 @@ flowchart TD
 flowchart TD
   CSV["machine_data.csv"] --> Train["Colab · PyTorch training"]
   Train --> Model["maintenance_model.pt"]
-  Model --> Infer["PyTorch inference"]
+  Model --> Infer["Vercel · saved network"]
   Model --> Eval["Test evaluation"]
   CSV --> Eval
   Eval --> JSON["dashboard_data.json"]
@@ -50,7 +50,7 @@ flowchart TD
   API["FastAPI POST /predict"] --> Infer
 ```
 
-The Colab notebook hosts FastAPI and FastMCP. Both n8n branches use MCP. The tools `predict_failure` and `maintenance_schedule` send six readings as JSON to `http://127.0.0.1:8000/predict` with an `x-api-key` header. FastAPI validates the request and runs the PyTorch model. The MCP server reads the JSON response, and the scheduling tool adds a recommendation and warnings. `check_machine_health` runs the warning rules locally. The REST traffic stays inside the Colab runtime.
+Both n8n routes use the [Vercel backend](backend/). FastMCP tools `predict_failure` and `maintenance_schedule` send the readings to FastAPI via an in-process HTTP POST to `/predict`. The API validates inputs, runs the saved network and returns a score, schedule and warnings. `check_machine_health` runs rule checks. If the prediction webhook fails or takes over 15 seconds, the browser tries the public Vercel API directly. Chat requires n8n and Gemini. Neither route requires a running Colab session.
 
 ## App gallery
 
@@ -98,10 +98,10 @@ For the **Worn & overloaded** preset (L, 29 °C, 37 °C, 1,300 rpm, 62 Nm, 230 m
 | Component | Responsibility |
 | --- | --- |
 | Google Colab, pandas, NumPy, scikit-learn | Prepare data, split samples and measure performance |
-| PyTorch | Train the network and run inference |
-| FastAPI, Pydantic, Uvicorn | Validate readings and serve GET / and authenticated POST /predict |
+| PyTorch | Train and save the network |
+| FastAPI, Pydantic, Uvicorn | Validate readings and serve GET / and public demo POST /predict |
 | FastMCP | Expose predict_failure, check_machine_health and maintenance_schedule |
-| Cloudflare Quick Tunnels | Connect the running Colab services to external clients during the demo |
+| Vercel | Host FastAPI and FastMCP independently of Colab |
 | n8n | Receive prediction and chat requests and return JSON |
 | HTML, CSS, JavaScript, Three.js, Chart.js | Render the machine, controls, dashboard and chat on GitHub Pages |
 
@@ -115,19 +115,19 @@ The [workflow folder](workflows/) includes the import file and setup guide. The 
 
 1. Create a folder named `predictive_maintenance` in My Drive and upload [machine_data.csv](data/machine_data.csv) into it.
 2. Open the notebook in Colab using the link above. Mount Drive, then run the preparation, training, evaluation and save cells in order. This writes `maintenance_model.pt` in that folder. Back up any previous checkpoint first.
-3. Run the FastAPI and Python MCP cells. Keep the Colab session running. The REST endpoint requires an `x-api-key` header. The MCP tunnel URL contains a secret. Keep both private and clear outputs before sharing a notebook.
-4. Follow the [n8n guide](workflows/README.md) to configure both MCP clients and Gemini. Refresh the temporary addresses after restarting Colab.
+3. [Export and deploy the saved model](backend/README.md). Skip the notebook's temporary server and tunnel cells for production.
+4. Follow the [n8n guide](workflows/README.md) to configure both MCP clients and Gemini.
 5. Run the dashboard export cell to download `dashboard_data.json`. Replace the root JSON file in your own deployment to show your new results. Retraining can change the scores. The existing dashboard works while Colab is offline.
 
 ## Verify the MCP to FastAPI connection
 
-With an existing checkpoint at `MyDrive/predictive_maintenance/maintenance_model.pt`, mount Drive in the setup section and run sections 7–10 in a fresh Colab runtime. Skip training and the dashboard export. Run section 11 to exercise both tools through the MCP client. The FastAPI logs should show one 401 for the missing key and two 200 responses for the authenticated tool requests.
+With Colab disconnected, run the Healthy and Worn presets. Check the n8n execution for a successful **Call MCP Tool** result, since the direct fallback can also return predictions.
 
-To demonstrate agent use, update both MCP endpoints in n8n, publish the workflow and ask Chat to predict the risk for the worn example. Check the agent’s tool call in the n8n execution and the matching POST in the FastAPI logs. Keep keys and private tunnel URLs out of screenshots.
+To demonstrate agent use, ask Chat to predict the risk for the worn example. Check the agent’s tool call in the n8n execution and the matching POST in the FastAPI logs. Keep keys and private tunnel URLs out of screenshots.
 
 ## Run and check
 
-Serve the repository root with `python -m http.server 8000` and open http://localhost:8000/. The dashboard reads the included JSON. Prediction and chat require active n8n workflows and their configured services. GitHub Pages publishes the root of main. Keep API keys, secret MCP URLs and n8n credentials out of public files.
+Serve the repository root with `python -m http.server 8000` and open http://localhost:8000/. The dashboard reads the included JSON. Use the deployed Pages origin for live tests. The Vercel fallback only permits the configured Pages origin in browsers. GitHub Pages publishes the root of main. Keep API keys, secret MCP URLs and n8n credentials out of public files.
 
 Run `python verify_dashboard.py` to check the test counts and metrics. Run `python verify_dashboard.py data/machine_data.csv` to include source counts and failure rates by machine type.
 
